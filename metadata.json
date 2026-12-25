@@ -1,0 +1,6 @@
+{
+  "name": "PadhaiDidi",
+  "description": "An Indian language homework helper that turns a photo of a homework problem into step-by-step explanations with voice output in Hindi, Tamil, Telugu, or English.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

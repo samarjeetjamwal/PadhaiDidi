@@ -1,0 +1,10 @@
+name = "padhaididi-worker"
+main = "worker.js"
+compatibility_date = "2025-05-01"
+
+# Configure GEMINI_API_KEY as a secret (do not commit the value):
+#   npx wrangler secret put GEMINI_API_KEY
+#
+# Optional: restrict CORS to your Cloudflare Pages / Hostinger custom domain:
+# [vars]
+# ALLOWED_ORIGIN = "https://padhaididi.yourdomain.com"
