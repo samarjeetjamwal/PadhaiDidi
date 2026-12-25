@@ -14,7 +14,14 @@ const LANGUAGE_NAMES = {
   hi: 'Hindi (हिन्दी, written in Devanagari script)',
   ta: 'Tamil (தமிழ், written in Tamil script)',
   te: 'Telugu (తెలుగు, written in Telugu script)',
-  en: 'simple Indian English',
+  en: 'simple Indian English (Latin script)',
+};
+
+const LANGUAGE_SCRIPT_RULES = {
+  hi: 'Write EVERY step explanation and final_answer prose in Hindi using Devanagari script (हिन्दी). Never reply in Tamil, Telugu, or Hinglish.',
+  ta: 'Write EVERY step explanation and final_answer prose in Tamil using Tamil script (தமிழ்). Never reply in Hindi or English prose.',
+  te: 'Write EVERY step explanation and final_answer prose in Telugu using Telugu script (తెలుగు). Never reply in Hindi or English prose.',
+  en: 'Write EVERY step explanation and final_answer prose in simple Indian English using Latin script. Even if the question image is in Hindi, Tamil, Telugu, or another language, explain strictly in English.',
 };
 
 const ALLOWED_MIME_TYPES = new Set([
@@ -121,22 +128,24 @@ app.post('/api/solve', async (req, res) => {
     }
 
     const selectedLanguageLabel = LANGUAGE_NAMES[language];
+    const scriptRule = LANGUAGE_SCRIPT_RULES[language];
 
     const prompt = [
-      `Solve this homework problem step by step. Explain each step in simple language suitable for a Class 6-10 student. Then translate the explanation into ${selectedLanguageLabel}.`,
+      'The homework problem in the image may be written in ANY language (such as English, Hindi, Tamil, Telugu, Marathi, Kannada, Malayalam, Bengali, Gujarati, Punjabi, Urdu, or mixed scripts).',
+      `Read and understand the problem regardless of its input language. Solve this homework problem step by step. Explain each step in simple language suitable for a Class 6-10 student. Write the ENTIRE explanation strictly in ${selectedLanguageLabel}.`,
       '',
       'Rules:',
-      '1. Carefully inspect the image. If there is NO readable homework, math, science, or English question (e.g., blank page, blurry mess, landscape photo, random object), set has_problem to false, steps to [], problem_text to "", and final_answer to "".',
-      '2. Keep math equations, numbers, units, and chemical formulas clear and accurate so they read naturally aloud with text-to-speech.',
-      '3. Write each step in "steps" as a single friendly, plain-language sentence or two—avoid markdown symbols like ** or ## so voice reading sounds clean.',
-      `4. Always set language_used to "${language}".`,
-      '5. Keep problem_text faithful to the text printed or written in the image.',
-      '6. Never store or refer to external URLs.',
+      `1. STRICT OUTPUT LANGUAGE: ${scriptRule} Do NOT copy the input image language into explanations unless it matches ${selectedLanguageLabel}.`,
+      '2. Carefully inspect the image. If there is NO readable homework, math, science, or language question (e.g., blank page, blurry mess, landscape photo, random object), set has_problem to false, steps to [], problem_text to "", and final_answer to "".',
+      '3. Keep math equations, numbers, units, and chemical formulas clear and accurate so they read naturally aloud with text-to-speech.',
+      '4. Write each step in "steps" as a single friendly, plain-language sentence or two—avoid markdown symbols like ** or ## so voice reading sounds clean.',
+      `5. Always set language_used to "${language}".`,
+      '6. Keep problem_text faithful to the original text printed or written in the image (do not force-translate problem_text).',
+      '7. Never store or refer to external URLs.',
     ].join('\n');
 
     const requestConfig = {
-      system_instruction:
-        'You are PadhaiDidi, a patient, encouraging older sister tutor for Indian Class 6-10 students. Explain concepts clearly without jargon or markdown formatting.',
+      system_instruction: `You are PadhaiDidi, a patient, encouraging older sister tutor for Indian Class 6-10 students. Understand questions written in ANY language, and ALWAYS write your step-by-step explanation and final answer strictly in ${selectedLanguageLabel}. Never default to Hindi when another language is requested. No markdown formatting.`,
       input: [
         {
           type: 'image' as const,

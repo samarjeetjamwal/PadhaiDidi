@@ -22,6 +22,8 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const solutionRef = useRef<HTMLDivElement | null>(null);
+  const solutionCacheRef = useRef<Map<LanguageCode, HomeworkSolution>>(new Map());
+  const activeAbortRef = useRef<AbortController | null>(null);
 
   const {
     speechState,
@@ -32,18 +34,109 @@ export default function App() {
     stop: stopSpeech,
   } = useSpeechReader();
 
+  const clearInMemoryPhotoState = useCallback(() => {
+    activeAbortRef.current?.abort();
+    activeAbortRef.current = null;
+    solutionCacheRef.current.clear();
+  }, []);
+
+  const solveForLanguage = useCallback(
+    async (image: SelectedImage, targetLang: LanguageCode, skipCache = false) => {
+      stopSpeech();
+      setErrorMessage(null);
+
+      if (!skipCache) {
+        const cached = solutionCacheRef.current.get(targetLang);
+        if (cached) {
+          setSolution(cached);
+          setPhase('results');
+          return;
+        }
+      }
+
+      activeAbortRef.current?.abort();
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+      const timeoutId = window.setTimeout(() => controller.abort(), 35000);
+
+      setPhase('loading');
+
+      // On mobile viewports, smoothly reveal the thinking/results sheet.
+      if (window.innerWidth < 1024 && solutionRef.current) {
+        solutionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      try {
+        const response = await fetch(API_ENDPOINT, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            imageBase64: image.base64,
+            mimeType: image.mimeType,
+            language: targetLang,
+          }),
+        });
+
+        const payload = await response.json().catch(() => null);
+        if (activeAbortRef.current !== controller) return;
+
+        if (!response.ok) {
+          const msg =
+            payload && typeof payload.error === 'string' && payload.error.trim()
+              ? payload.error
+              : response.status === 422
+                ? NO_PROBLEM_MESSAGE
+                : 'Could not solve this photo right now. Please try again.';
+          setErrorMessage(msg);
+          setSolution(null);
+          setPhase('error');
+          return;
+        }
+
+        const validated = validateSolutionPayload(payload);
+        solutionCacheRef.current.set(targetLang, validated);
+        setSolution(validated);
+        setPhase('results');
+      } catch (err) {
+        if (activeAbortRef.current !== controller) return;
+        const isTimeout = err instanceof DOMException && err.name === 'AbortError';
+        setErrorMessage(
+          isTimeout
+            ? 'This is taking longer than usual. Please check your connection and try again.'
+            : err instanceof Error && err.message === NO_PROBLEM_MESSAGE
+              ? NO_PROBLEM_MESSAGE
+              : 'Could not reach the solver service. Check your connection and try again.'
+        );
+        setSolution(null);
+        setPhase('error');
+      } finally {
+        window.clearTimeout(timeoutId);
+        if (activeAbortRef.current === controller) {
+          activeAbortRef.current = null;
+        }
+      }
+    },
+    [stopSpeech]
+  );
+
   const handleLanguageChange = useCallback(
     (nextLang: LanguageCode) => {
       if (nextLang === language) return;
       stopSpeech();
       setLanguage(nextLang);
+      // If a solution is already shown for the current photo, immediately switch/re-solve in the chosen language.
+      if (selectedImage && phase === 'results') {
+        void solveForLanguage(selectedImage, nextLang);
+      }
     },
-    [language, stopSpeech]
+    [language, phase, selectedImage, solveForLanguage, stopSpeech]
   );
 
   const handleFileSelected = useCallback(
     async (file: File) => {
       stopSpeech();
+      clearInMemoryPhotoState();
       setErrorMessage(null);
       setSolution(null);
       try {
@@ -59,87 +152,34 @@ export default function App() {
         setPhase('error');
       }
     },
-    [stopSpeech]
+    [clearInMemoryPhotoState, stopSpeech]
   );
 
   const handleSampleSelected = useCallback(
     (sample: SelectedImage) => {
       stopSpeech();
+      clearInMemoryPhotoState();
       setErrorMessage(null);
       setSolution(null);
       setSelectedImage(sample);
       setPhase('preview');
     },
-    [stopSpeech]
+    [clearInMemoryPhotoState, stopSpeech]
   );
 
   const handleReset = useCallback(() => {
     stopSpeech();
+    clearInMemoryPhotoState();
     setSelectedImage(null);
     setSolution(null);
     setErrorMessage(null);
     setPhase('idle');
-  }, [stopSpeech]);
+  }, [clearInMemoryPhotoState, stopSpeech]);
 
   const handleSolve = useCallback(async () => {
     if (!selectedImage) return;
-    stopSpeech();
-    setErrorMessage(null);
-    setPhase('loading');
-
-    // On mobile viewports, smoothly reveal the thinking/results sheet.
-    if (window.innerWidth < 1024 && solutionRef.current) {
-      solutionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-
-    const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 35000);
-
-    try {
-      const response = await fetch(API_ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          imageBase64: selectedImage.base64,
-          mimeType: selectedImage.mimeType,
-          language,
-        }),
-      });
-
-      const payload = await response.json().catch(() => null);
-
-      if (!response.ok) {
-        const msg =
-          payload && typeof payload.error === 'string' && payload.error.trim()
-            ? payload.error
-            : response.status === 422
-              ? NO_PROBLEM_MESSAGE
-              : 'Could not solve this photo right now. Please try again.';
-        setErrorMessage(msg);
-        setSolution(null);
-        setPhase('error');
-        return;
-      }
-
-      const validated = validateSolutionPayload(payload);
-      setSolution(validated);
-      setPhase('results');
-    } catch (err) {
-      const isTimeout = err instanceof DOMException && err.name === 'AbortError';
-      setErrorMessage(
-        isTimeout
-          ? 'This is taking longer than usual. Please check your connection and try again.'
-          : err instanceof Error && err.message === NO_PROBLEM_MESSAGE
-            ? NO_PROBLEM_MESSAGE
-            : 'Could not reach the solver service. Check your connection and try again.'
-      );
-      setSolution(null);
-      setPhase('error');
-    } finally {
-      window.clearTimeout(timeoutId);
-    }
-  }, [language, selectedImage, stopSpeech]);
+    await solveForLanguage(selectedImage, language, true);
+  }, [language, selectedImage, solveForLanguage]);
 
   const hasSolutionForCurrentLanguage =
     phase === 'results' && solution !== null && solution.language_used === language;
