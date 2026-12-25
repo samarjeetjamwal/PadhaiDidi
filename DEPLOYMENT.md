@@ -39,8 +39,8 @@ Use this only if you want `worker.js` deployed separately:
 1. **Deploy the Worker**:
    ```bash
    npx wrangler login
-   npx wrangler secret put GEMINI_API_KEY
-   npx wrangler deploy
+   npx wrangler secret put GEMINI_API_KEY -c wrangler.worker.toml
+   npx wrangler deploy -c wrangler.worker.toml
    ```
 2. Open `https://padhaididi-worker.<your-subdomain>.workers.dev/api/solve` in a browser and confirm `"api_key_configured": true`.
 3. In **Cloudflare Pages → Settings → Variables and Secrets**, add:

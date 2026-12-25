@@ -2,8 +2,9 @@ name = "padhaididi-worker"
 main = "worker.js"
 compatibility_date = "2025-05-01"
 
-# Configure GEMINI_API_KEY as a secret (do not commit the value):
-#   npx wrangler secret put GEMINI_API_KEY
+# Standalone Worker deploy command:
+#   npx wrangler secret put GEMINI_API_KEY -c wrangler.worker.toml
+#   npx wrangler deploy -c wrangler.worker.toml
 #
 # Optional: restrict CORS to your Cloudflare Pages / Hostinger custom domain:
 # [vars]
